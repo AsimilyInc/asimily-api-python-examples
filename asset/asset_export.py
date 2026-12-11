@@ -684,13 +684,51 @@ def export_all_anomalies(
 
 
 # ---------------------------------------------------------------------------
-# Anomaly — Fix Anomaly  (PUT /api/extapi/assets/anomalyfix)
-# alertId format: "<deviceId>:<customerAnomalyId>"
+# Anomaly — Fix Anomaly  (POST /api/extapi/assets/anomalyfix)
+# Asynchronous: the fix runs as a job. One anomaly per request, on one or more devices.
 # ---------------------------------------------------------------------------
+
+def fix_anomaly_on_devices(
+    client: ApiClient,
+    customer_anomaly_id: int,
+    device_ids: list[int],
+    comment: str | None = None,
+) -> dict[str, Any]:
+    """
+    Mark an anomaly as fixed for the specified devices.
+
+    Args:
+        client:              Authenticated ApiClient.
+        customer_anomaly_id: Integer 'customerAnomalyId' of the anomaly. Retrieve it from the
+                             fetch_device_anomalies() / fetch_all_anomalies() response fields.
+        device_ids:          List of integer device IDs (max 50), or [-1] to fix the anomaly on
+                             all devices that have it.
+        comment:             Optional fix comment, max 255 characters. Recorded as '[External API] <comment>'.
+                             If omitted or blank, the default 'Anomaly fixed through External REST API'
+                             is used.
+
+    Returns:
+        {'message': '...', 'jobId': <int>}  (HTTP 202; the fix is applied asynchronously)
+
+    Examples:
+        fix_anomaly_on_devices(client, 80457, [564945, 564946])                   # specific devices
+        fix_anomaly_on_devices(client, 80457, [-1])                               # all devices with this anomaly
+        fix_anomaly_on_devices(client, 80457, [564945], 'Fixed by Infra team')    # with a fix comment
+    """
+    if device_ids != [-1] and len(device_ids) > 50:
+        raise ValueError("Maximum 50 device IDs per request (or use [-1] for all)")
+    if comment is not None and len(comment) > 255:
+        raise ValueError("comment must be at most 255 characters")
+    payload: dict[str, Any] = {'customerAnomalyId': customer_anomaly_id, 'deviceIds': device_ids}
+    if comment is not None:
+        payload['comment'] = comment
+    return client.post(client.url(FIX_ANOMALY_ENDPOINT), payload)
+
 
 def fix_anomaly(client: ApiClient, alert_id: str) -> dict[str, Any]:
     """
-    Mark a specific anomaly as fixed (fix action recorded as 'Manual').
+    [DEPRECATED] Mark a specific anomaly as fixed on a single device (fix action recorded as 'Manual').
+    Use fix_anomaly_on_devices() instead.
 
     Args:
         client:   Authenticated ApiClient.
@@ -1050,7 +1088,10 @@ if __name__ == "__main__":
     # export_all_anomalies(client, 'high_anomalies.json', filters={'anomaliesCriticality': [{'operator': ':', 'value': 'HIGH'}]})
 
     # --- Fix anomaly ---
-    # result = fix_anomaly(client, '564945:080457')
+    # result = fix_anomaly_on_devices(client, 80457, [564945, 564946])
+    # result = fix_anomaly_on_devices(client, 80457, [-1])  # fix for all devices that have this anomaly
+    # result = fix_anomaly_on_devices(client, 80457, [564945], comment='Fixed by Infra team')
+    # result = fix_anomaly(client, '564945:080457')  # deprecated single-device PUT
     # print(result)
 
     # --- Fetch CVEs for a device ---
