@@ -715,7 +715,12 @@ def fix_anomaly_on_devices(
         fix_anomaly_on_devices(client, 80457, [-1])                               # all devices with this anomaly
         fix_anomaly_on_devices(client, 80457, [564945], 'Fixed by Infra team')    # with a fix comment
     """
-    if device_ids != [-1] and len(device_ids) > 50:
+    if not device_ids:
+        raise ValueError("device_ids must be a non-empty list of device IDs, or [-1] for all")
+    if -1 in device_ids:
+        if device_ids != [-1]:
+            raise ValueError("-1 (all devices) must be the only entry in device_ids")
+    elif len(device_ids) > 50:
         raise ValueError("Maximum 50 device IDs per request (or use [-1] for all)")
     if comment is not None and len(comment) > 255:
         raise ValueError("comment must be at most 255 characters")
